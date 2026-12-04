@@ -9,10 +9,15 @@ jobs:
     strategy:
       fail-fast: true
       matrix:
-        php: [8.3, 8.4, 8.5]
+        php: [8.3, 8.4, 8.5, 8.6]
+        phpunit: [12.*, 13.*]
         dependency-version: [prefer-lowest, prefer-stable]
+        exclude:
+          # PHPUnit 13 requires PHP >= 8.4.1
+          - php: 8.3
+            phpunit: 13.*
 
-    name: P${{ matrix.php }} - ${{ matrix.dependency-version }}
+    name: P${{ matrix.php }} - U${{ matrix.phpunit }} - ${{ matrix.dependency-version }}
 
     steps:
       - name: Checkout code
@@ -26,7 +31,9 @@ jobs:
           coverage: none
 
       - name: Install dependencies
-        run: composer update --${{ matrix.dependency-version }} --prefer-dist --no-interaction
+        run: |
+          composer require "phpunit/phpunit:${{ matrix.phpunit }}" --no-blocking --no-interaction --no-update
+          composer update --${{ matrix.dependency-version }} --prefer-dist --no-interaction
 
       - name: Execute tests
         run: composer test
