@@ -1,4 +1,4 @@
-@version('exolnet/laravel-envoy 1.18.0')
+@version('exolnet/laravel-envoy '.(\Composer\InstalledVersions::isInstalled('exolnet/laravel-envoy') ? \Composer\InstalledVersions::getPrettyVersion('exolnet/laravel-envoy') : 'dev'))
 
 @setup
     $deploy      = new Exolnet\Envoy\ConfigDeploy(get_defined_vars());
