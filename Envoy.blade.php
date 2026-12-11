@@ -1,4 +1,11 @@
-@version('exolnet/laravel-envoy '.(\Composer\InstalledVersions::isInstalled('exolnet/laravel-envoy') ? \Composer\InstalledVersions::getPrettyVersion('exolnet/laravel-envoy') : 'dev'))
+{{-- Load the template once, even if the project's file imports it again in a form not removed below. --}}
+@setup
+    if (! empty($__exolnetTemplateLoaded)) {
+        return;
+    }
+
+    $__exolnetTemplateLoaded = true;
+@endsetup
 
 @setup
     $deploy      = new Exolnet\Envoy\ConfigDeploy(get_defined_vars());
@@ -495,12 +502,51 @@
 @enderror
 
 @finished
-    if (Illuminate\Support\Str::startsWith($task, ['deploy', 'rollback'])) {
+    if (Illuminate\Support\Str::startsWith($__task, ['deploy', 'rollback'])) {
         $deploy->detectSlack();
 
         if ($deploy->has('slack_url')) {
             $environment->detectAppUrl();
-            Exolnet\Envoy\Slack::make($environment, $deploy, $task)->send();
+            Exolnet\Envoy\Slack::make($environment, $deploy, $__task)->send();
         }
     }
 @endfinished
+
+{{--
+    The project's Envoy.blade.php, or the file given with --conf=<file>, is imported last, so its tasks override ours.
+    Legacy imports of this package, by name or by path, are removed first: imported, the template
+    would expand its @run subtasks before the project's overrides are defined.
+--}}
+@setup
+    if ($conf === true) {
+        throw new InvalidArgumentException('Give the Envoy file as --conf=<file>.');
+    }
+
+    // Like upstream's --conf: a file name in the current directory, with or without .blade.php.
+    $__exolnetProjectEnvoy = getcwd() . '/' . ($conf ?: 'Envoy.blade.php');
+
+    if (! is_file($__exolnetProjectEnvoy) && is_file($__exolnetProjectEnvoy . '.blade.php')) {
+        $__exolnetProjectEnvoy .= '.blade.php';
+    }
+
+    if ($conf && ! is_file($__exolnetProjectEnvoy)) {
+        throw new InvalidArgumentException("{$conf} not found.");
+    }
+
+    if (is_file($__exolnetProjectEnvoy) && realpath($__exolnetProjectEnvoy) !== realpath($__path)) {
+        // Next to the project's file, so that $__dir stays the project's directory.
+        $__exolnetProjectTmp = tempnam(dirname($__exolnetProjectEnvoy), '.exolnet-envoy-');
+
+        file_put_contents($__exolnetProjectTmp, preg_replace(
+            '/^[ \t]*@import\s*\(\s*([\'"])(?:[^\'"]*\/)?exolnet\/laravel-envoy(?:\/Envoy(?:\.blade\.php)?)?\1\s*\)[ \t]*\R?/m',
+            '',
+            file_get_contents($__exolnetProjectEnvoy)
+        ));
+
+        try {
+            $__container->import($__exolnetProjectTmp, get_defined_vars());
+        } finally {
+            @unlink($__exolnetProjectTmp);
+        }
+    }
+@endsetup
