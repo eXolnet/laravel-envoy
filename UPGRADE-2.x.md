@@ -1,0 +1,126 @@
+# Upgrade guide for 2.x
+
+## Notable changes
+
+* The template now runs on upstream [`laravel/envoy`](https://github.com/laravel/envoy) instead of the
+  `exolnet/envoy` fork, with its own command: `exolnet-envoy`.
+* `exolnet-envoy` loads this template first, then the project's `Envoy.blade.php` (if any), so the project's tasks
+  still override the template's. `run --conf=<file>` loads that file of the current directory instead, as in 1.x,
+  and stops if it doesn't exist. Give it with `=`, since `--conf <file>` can't reach the template.
+* A project's override of a task that the template runs with `@run` (`deploy:link:dirs`, `deploy:link:files`,
+  `deploy:copy:dirs`, `deploy:copy:files`) now takes effect in `deploy:link` and `deploy:copy`. In 1.x it was ignored
+  there, because the template's `@run` subtasks were expanded before the project's overrides were defined. Check
+  such overrides before upgrading. `laravel/envoy` expands `@run` at the end of every file it loads, including the
+  project's own `@import`s, so define these overrides before any `@import` line of the project's file, or in the
+  imported file: defined after one, they are still ignored.
+* The project's `Envoy.blade.php` is optional and only needs the tasks it overrides or adds. Its
+  `@import('exolnet/laravel-envoy')` line is ignored and can be removed.
+* `exolnet-envoy tasks` also accepts `--env`, for projects without a default environment.
+* `exolnet-envoy ssh [--env=…]` connects to the environment's server with the same `ssh` command as 1.x
+  (`ssh -A -o LogLevel=error [ssh_options] user@host`, or `ssh localhost`, with no `cd`). It reads
+  `config/deploy.php` directly, accepts the same configuration overrides as `run` (`--ssh_user=…`, `--ssh_host=…`),
+  and `--pretend` prints the command instead of running it.
+* PHP 8.3 and Laravel components 12 or 13 are required.
+
+## Global install (sysadmins and CI)
+
+`exolnet/laravel-envoy` 2.x replaces `exolnet/envoy`. Remove the fork, then require 2.x:
+
+```bash
+composer global remove exolnet/envoy
+composer global require exolnet/laravel-envoy:^2
+```
+
+This installs `laravel/envoy` too. Use `exolnet-envoy` instead of `envoy`:
+
+```bash
+exolnet-envoy run deploy --env=production --commit=abcdef
+```
+
+The `envoy` command installed by `laravel/envoy` is upstream's own: it doesn't load this template unless you give
+it `--path`, so don't use it for deployments.
+
+### Keep typing `envoy` (optional)
+
+To keep the habit of typing `envoy run deploy` or `envoy ssh --env=preprod`, add an alias to your shell profile:
+
+```bash
+alias envoy=exolnet-envoy
+```
+
+Downside: the alias hides the real `envoy` command, so projects that use Laravel Envoy without this template would
+also run `exolnet-envoy`, which loads this template and expects a `config/deploy.php`. Type `command envoy` (or
+remove the alias) to run upstream's `envoy` in those projects. Scripts and CI don't see interactive aliases, so they
+must call `exolnet-envoy`.
+
+## Project install
+
+A project that requires this package itself updates its constraint and runs `vendor/bin/exolnet-envoy`:
+
+```bash
+composer require --dev exolnet/laravel-envoy:^2
+vendor/bin/exolnet-envoy run deploy --commit=abcdef
+```
+
+If the project also required `exolnet/envoy`, remove it.
+
+## `Envoy.blade.php`
+
+### Required
+
+These changes are needed only if the project's `Envoy.blade.php`, or a file it imports, uses what they describe.
+
+1. In `@finished` and `@success` blocks, use `$__task` instead of `$task`. Upstream passes only the exit code to
+   `@finished` and nothing to `@success`, so `$task` is null there. `@error`, `@before` and `@after` still receive
+   `$task`.
+2. Don't rely on `$exitCode` in `@finished`: with upstream it is `null`, where 1.x passed `0` after a successful run.
+   Upstream returns no exit code for a successful task, and its compiler sets `$exitCode` to `null` in a file that
+   uses it. With this template, a failed task stops in `@error`, so `@finished` only runs after a successful run.
+3. Variables set in a file imported with `@import` no longer reach the importing file: upstream's `@import` returns
+   none. Set them in the importing file itself, or move them to a plain PHP file loaded with `@include`, which runs
+   in the same scope:
+
+    ```blade
+    @include('deploy/setup.php')
+
+    @task('deploy:publish')
+        cd "{{ $customPath }}"
+    @endtask
+    ```
+
+    Variables still flow the other way: an imported file sees the importing file's variables, and the project's
+    file sees all of this template's (`$releasePath`, `$environment`, …).
+4. Options on a story (`@story` or `@macro`) now override the same options on its tasks: `on`, `as`, `parallel` and
+   `confirm`. In 1.x the task's options won, and since every task gets `on` (all servers) and `as` by default, a
+   story's `on` and `as` had no effect. For example, a story with `['on' => 'web']` now runs a task declared with
+   `['on' => 'local']` on the server. Remove story options that conflict with their tasks, or split the story.
+
+### Optional
+
+1. Remove the `@import('exolnet/laravel-envoy')` line. It is ignored, like an import of the template by its path
+   (`@import('vendor/exolnet/laravel-envoy/Envoy.blade.php')`).
+2. Remove the file if it overrides nothing.
+
+### Load order
+
+The project's file is loaded after the template, so code that ran before the `@import` line in 1.x now runs after
+the template's `@setup`.
+
+## Features of `exolnet/envoy` that are gone
+
+* Ansible-like output (`TASK [name] ****` and `FINISHED ****` headers). Output lines are now prefixed with the host,
+  as upstream does, and leading spaces are trimmed.
+* The versions line now comes from `exolnet-envoy` (`exolnet/laravel-envoy x.y.z, laravel/envoy x.y.z`, on standard
+  error) instead of `@version()`.
+* A project's own `@servers` or `@setup` changing the server of `ssh`. `exolnet-envoy ssh` still connects like 1.x
+  did, but it takes the server only from `config/deploy.php` (and options such as `--ssh_user`), not from the
+  project's `Envoy.blade.php`.
+* `set -e` for tasks run on a local host (`ssh_host` set to `localhost`, `local` or `127.0.0.1`, as preview
+  environments do). Upstream runs those scripts without it, so a failing command no longer stops the task: the task
+  fails only if its last command fails. Remote tasks still run with `set -e`.
+* Variables set in a file imported with `@import` reaching the importing file, `$task` in `@finished` and
+  `@success`, `$exitCode` in `@finished`, and task options taking precedence over story options. See
+  [Required](#required) above.
+
+Option values containing `=` (for example `--dotenv_vars="APP_KEY=base64:..."`) still work: upstream splits options
+on the first `=` too.
