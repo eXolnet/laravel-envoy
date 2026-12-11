@@ -21,6 +21,7 @@ class Application extends BaseApplication
 
         $this->{$addCommand}(new RunCommand());
         $this->{$addCommand}(new TasksCommand());
+        $this->{$addCommand}(new SshCommand());
     }
 
     /**

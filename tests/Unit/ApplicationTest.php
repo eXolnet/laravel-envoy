@@ -35,6 +35,7 @@ class ApplicationTest extends TestCase
             'list'                 => [['exolnet-envoy', 'list']],
             'help'                 => [['exolnet-envoy', 'help', 'run']],
             'unknown command'      => [['exolnet-envoy', 'unknown']],
+            'ssh'                  => [['exolnet-envoy', 'ssh', '--env=production']],
         ];
     }
 
@@ -71,6 +72,14 @@ class ApplicationTest extends TestCase
             '/exolnet\/laravel-envoy \S+, laravel\/envoy \S+/',
             $process->getErrorOutput()
         );
+    }
+
+    public function testBinPrintsTheSshCommand()
+    {
+        $process = $this->runBin(['ssh', '--env=production', '--ssh_user=root', '--pretend']);
+
+        $this->assertSame(0, $process->getExitCode(), $process->getErrorOutput());
+        $this->assertSame("ssh -A -o LogLevel=error root@hostname\n", $process->getOutput());
     }
 
     private function runBin(array $arguments): Process
