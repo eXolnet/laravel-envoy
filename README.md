@@ -9,33 +9,18 @@ This repository contains automated deployment template for Laravel Envoy. The de
 
 ## Installation
 
-1. Require this package with composer: `composer require --dev exolnet/laravel-envoy:"^1.9"`
-2. Create a `Envoy.blade.php` on your project's root with the following content: `@import('exolnet/laravel-envoy')`
+This template runs on [Laravel Envoy](https://github.com/laravel/envoy) through its own `exolnet-envoy` command.
 
-    For a typical Laravel project, you should have a file looking like:
+1. Install it globally (recommended), so projects don't need to require it:
 
-    ```blade
-    @import('exolnet/laravel-envoy')
-
-    @task('deploy:publish')
-        cd "{{ $releasePath }}"
-
-        php artisan down
-
-        php artisan config:cache
-        php artisan event:cache
-        php artisan route:cache
-        php artisan view:cache
-
-        php artisan storage:link
-
-        php artisan migrate --force
-
-        php artisan up
-    @endtask
+    ```bash
+    composer global require exolnet/laravel-envoy:^2
     ```
 
-3. Create your deployment configuration in your Laravel project at `config/deploy.php`. An example config file is provided in this repository at `config/deploy.php`
+    Make sure Composer's global `vendor/bin` directory is in your `PATH`. A project can also require it with
+    `composer require --dev exolnet/laravel-envoy:^2` and run `vendor/bin/exolnet-envoy`.
+
+2. Create your deployment configuration in your Laravel project at `config/deploy.php`. An example config file is provided in this repository at `config/deploy.php`
 
     For a typical Laravel project, you should have a file looking like:
 
@@ -61,30 +46,57 @@ This repository contains automated deployment template for Laravel Envoy. The de
     ];
     ```
 
+3. Optionally, create an `Envoy.blade.php` on your project's root to override tasks or add your own. It is loaded after
+   this template, so its tasks replace the template's and can use the template's variables (`$releasePath`,
+   `$currentPath`, `$environment`, …).
+
+    For a typical Laravel project, you should have a file looking like:
+
+    ```blade
+    @task('deploy:publish')
+        cd "{{ $releasePath }}"
+
+        php artisan down
+
+        php artisan config:cache
+        php artisan event:cache
+        php artisan route:cache
+        php artisan view:cache
+
+        php artisan storage:link
+
+        php artisan migrate --force
+
+        php artisan up
+    @endtask
+    ```
+
+    The `@import('exolnet/laravel-envoy')` line that 1.x required is no longer needed. It is ignored if present, so
+    existing files keep working unchanged.
+
 4. Enjoy!
 
 ## Upgrade
 
-Please read [UPGRADE-1.x](UPGRADE-1.x.md) for the procedure to upgrade to version 1.x.
+Please read [UPGRADE-2.x](UPGRADE-2.x.md) to upgrade from 1.x, and [UPGRADE-1.x](UPGRADE-1.x.md) to upgrade from 0.x.
 
 ## Usage
 
-The following macro are available:
+Run these commands from your project's root. The following macros are available:
 
-* `vendor/bin/envoy run setup`: Setup the directory structure and repository on the remote host
-* `vendor/bin/envoy run deploy --commit=abcdef`: Deploy commit `abcdef` to the remote host
-* `vendor/bin/envoy run deploy:publish --current`: Run the `deploy:publish` task for the current release on the remote host
-* `vendor/bin/envoy run releases`: List available releases on the remote host
-* `vendor/bin/envoy run rollback [--release=123456]`: Rollback to previous release or to `123456` if specified on the remote host
-* `vendor/bin/envoy run backups`: List existing backups on the remote host
+* `exolnet-envoy run setup`: Setup the directory structure and repository on the remote host
+* `exolnet-envoy run deploy --commit=abcdef`: Deploy commit `abcdef` to the remote host
+* `exolnet-envoy run deploy:publish --current`: Run the `deploy:publish` task for the current release on the remote host
+* `exolnet-envoy run releases`: List available releases on the remote host
+* `exolnet-envoy run rollback [--release=123456]`: Rollback to previous release or to `123456` if specified on the remote host
+* `exolnet-envoy run backups`: List existing backups on the remote host
+* `exolnet-envoy tasks`: List available tasks and macros, the project's included
+* `exolnet-envoy ssh`: Connect to the remote host (add `--pretend` to print the `ssh` command instead)
 
-You can also use the native Envoy command too:
+Use the option `--env=foo` with any of the previous commands to target another environment defined in the
+configuration, for example `exolnet-envoy run deploy --env=staging --commit=abcdef`.
 
-* `vendor/bin/envoy tasks`: List available tasks and macros
-* `vendor/bin/envoy ssh`: Connect to the remote host
-
-Note that you can also use the option `--env=foo` with any of the previous command to connect to an other remote 
-define in the configuration.
+Add `--pretend` to `run` to print the script of a task instead of running it.
 
 ## Contributing
 
