@@ -1,0 +1,3 @@
+#!/bin/sh
+# Fake ssh for the tests: prints the command it was given.
+echo "ssh $*"

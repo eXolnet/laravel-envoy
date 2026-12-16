@@ -35,6 +35,7 @@ class ApplicationTest extends TestCase
             'list'                 => [['exolnet-envoy', 'list']],
             'help'                 => [['exolnet-envoy', 'help', 'run']],
             'unknown command'      => [['exolnet-envoy', 'unknown']],
+            'ssh'                  => [['exolnet-envoy', 'ssh', '--env=production']],
         ];
     }
 
@@ -73,11 +74,21 @@ class ApplicationTest extends TestCase
         );
     }
 
+    public function testBinRunsTheSshCommand()
+    {
+        // tests/Mock/bin/ssh prints the command it was given instead of connecting.
+        $process = $this->runBin(['ssh', '--env=production', '--ssh_user=root']);
+
+        $this->assertSame(0, $process->getExitCode(), $process->getErrorOutput());
+        $this->assertSame("ssh -A -o LogLevel=error root@hostname\n", $process->getOutput());
+    }
+
     private function runBin(array $arguments): Process
     {
         $process = new Process(
             [PHP_BINARY, dirname(__DIR__, 2) . '/bin/exolnet-envoy', ...$arguments],
-            dirname($this->getEnvoyMockPath())
+            dirname($this->getEnvoyMockPath()),
+            ['PATH' => dirname($this->getEnvoyMockPath()) . '/bin' . PATH_SEPARATOR . getenv('PATH')]
         );
 
         $process->run();
